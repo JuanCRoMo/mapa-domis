@@ -107,55 +107,91 @@
     return segs;
   }
 
-  // Une los tramos de una cuadra empezando en la esquina
-  function chain(pieces, start) {
-    const rest = pieces.map(p => p.slice());
-    let out = [start];
-    let guard = 0;
-    while (rest.length && guard++ < 50) {
-      const end = out[out.length - 1];
-      let best = -1, rev = false, bd = Infinity;
-      rest.forEach((p, i) => {
-        const d0 = dist(end, p[0]), d1 = dist(end, p[p.length - 1]);
-        if (d0 < bd) { bd = d0; best = i; rev = false; }
-        if (d1 < bd) { bd = d1; best = i; rev = true; }
-      });
-      const p = rest.splice(best, 1)[0];
-      out = out.concat(rev ? p.reverse() : p);
+  const ends = s => [s.path[0], s.path[s.path.length - 1]];
+  function segDist(s, t) {
+    let m = Infinity;
+    for (const p of ends(s)) for (const q of ends(t)) m = Math.min(m, dist(p, q));
+    return m;
+  }
+  function center(list) {
+    let x = 0, y = 0, n = 0;
+    list.forEach(s => ends(s).forEach(p => { x += p[0]; y += p[1]; n++; }));
+    return [x / n, y / n];
+  }
+
+  // Una misma etiqueta (ej. "CR 81") puede existir en varias partes de la ciudad.
+  // Agrupa los tramos que están juntos y elige el grupo que de verdad es esa cuadra.
+  function pickCluster(segs, cands, tk, hint) {
+    const groups = [];
+    cands.forEach(c => {
+      const g = groups.find(gr => gr.some(o => segDist(o, c) < 120));
+      if (g) g.push(c); else groups.push([c]);
+    });
+    let best = null, bestScore = -Infinity;
+    groups.forEach(g => {
+      const ctr = center(g);
+      // Cuántas cuadras vecinas (número parecido) hay cerca: confirma que es la calle correcta
+      const neigh = segs.filter(s => s.key && s.key.sur === tk.sur && Math.abs(s.key.v - tk.v) <= 3 && g.indexOf(s) < 0 &&
+        Math.min(dist(ctr, s.path[0]), dist(ctr, s.path[s.path.length - 1])) < 450).length;
+      let score = neigh;
+      if (hint) score -= dist(ctr, hint) / 1500; // a igualdad, la más cercana al otro punto
+      if (score > bestScore) { bestScore = score; best = g; }
+    });
+    return best;
+  }
+
+  // Tramo principal de la cuadra: el más largo y los que siguen en línea (no los de la calzada paralela)
+  function mainPath(group) {
+    const sorted = group.slice().sort((x, y) => pathLen(y.path) - pathLen(x.path));
+    let path = sorted[0].path.slice();
+    const rest = sorted.slice(1);
+    let added = true;
+    while (added) {
+      added = false;
+      for (let i = 0; i < rest.length; i++) {
+        const p = rest[i].path, a0 = path[0], a1 = path[path.length - 1];
+        const b0 = p[0], b1 = p[p.length - 1];
+        if (dist(a1, b0) < 4) path = path.concat(p.slice(1));
+        else if (dist(a1, b1) < 4) path = path.concat(p.slice(0, -1).reverse());
+        else if (dist(a0, b1) < 4) path = p.slice(0, -1).concat(path);
+        else if (dist(a0, b0) < 4) path = p.slice(1).reverse().concat(path);
+        else continue;
+        rest.splice(i, 1); added = true; break;
+      }
     }
-    return out;
+    return path;
   }
 
-  function placeOnBlock(segs, target, metros) {
-    const same = segs.filter(s => s.gen === target.gen);
-    const ends = [];
-    same.forEach(s => { ends.push(s.path[0]); ends.push(s.path[s.path.length - 1]); });
-    const lower = segs.filter(s => s.key && s.key.sur === target.key.sur && s.key.v < target.key.v);
-    const higher = segs.filter(s => s.key && s.key.sur === target.key.sur && s.key.v > target.key.v);
+  function placeOnBlock(segs, group, metros) {
+    const tk = group[0].key;
+    const path = mainPath(group);
+    const ctr = center(group);
+    const near = segs.filter(s => s.key && s.key.sur === tk.sur && group.indexOf(s) < 0 &&
+      Math.min(dist(ctr, s.path[0]), dist(ctr, s.path[s.path.length - 1])) < 400);
+    const lower = near.filter(s => s.key.v < tk.v), higher = near.filter(s => s.key.v > tk.v);
     const minTo = (pt, list) => Math.min.apply(null, list.map(s => Math.min(dist(pt, s.path[0]), dist(pt, s.path[s.path.length - 1]))).concat([Infinity]));
-    let corner;
-    // En calles Sur la numeración va al revés en el espacio, pero la regla es la misma:
-    // la esquina de la cuadra es el extremo que toca la cuadra anterior (número menor).
-    if (lower.length) corner = ends.reduce((a, b) => (minTo(b, lower) < minTo(a, lower) ? b : a));
-    else if (higher.length) corner = ends.reduce((a, b) => (minTo(b, higher) > minTo(a, higher) ? b : a));
-    else corner = ends[0];
-    const path = chain(same.map(s => s.path), corner);
-    const len = pathLen(path);
-    if (metros == null) return { pt: along(path, len / 2), len };
-    return { pt: along(path, Math.min(Math.max(metros, 0), Math.max(len - 2, 0))), len };
+    const e0 = path[0], e1 = path[path.length - 1];
+    // La esquina de la cuadra es el extremo que toca la cuadra anterior (número menor)
+    let startAt0 = true;
+    if (lower.length) startAt0 = minTo(e0, lower) <= minTo(e1, lower);
+    else if (higher.length) startAt0 = minTo(e0, higher) >= minTo(e1, higher);
+    const p = startAt0 ? path : path.slice().reverse();
+    const len = pathLen(p);
+    if (metros == null) return { pt: along(p, len / 2), len };
+    return { pt: along(p, Math.min(Math.max(metros, 0), Math.max(len - 2, 0))), len };
   }
 
-  async function geocodeMedellin(a) {
+  async function geocodeMedellin(a, hint) {
     if (!a || !a.gen) return null;
-    let r = await geocodeMedellinGen(a, a.gen + (a.genSur ? 'SUR' : ''));
+    let r = await geocodeMedellinGen(a, a.gen + (a.genSur ? 'SUR' : ''), hint);
     if (!r && a.genSur) {
-      r = await geocodeMedellinGen(a, a.gen);
+      r = await geocodeMedellinGen(a, a.gen, hint);
       if (r) r.precision = 'cerca (sin el Sur)';
     }
     return r;
   }
 
-  async function geocodeMedellinGen(a, genTarget) {
+  async function geocodeMedellinGen(a, genTarget, hint) {
     // 1) Placa exacta (ej. CL 34 43-66)
     if (a.metros != null) {
       try {
@@ -164,7 +200,9 @@
           where: "via='" + esc(a.label) + "' AND placa IN ('" + placas.map(esc).join("','") + "')",
           outFields: 'direccion,cbml', returnGeometry: true,
         });
-        const f = (j.features || [])[0];
+        const fs = (j.features || []).filter(x => x.geometry);
+        if (hint) fs.sort((x, y) => dist([x.geometry.x, x.geometry.y], hint) - dist([y.geometry.x, y.geometry.y], hint));
+        const f = fs[0];
         if (f && f.geometry) {
           return {
             lat: f.geometry.y, lng: f.geometry.x, precision: 'exacta', fuente: 'Alcaldía',
@@ -183,19 +221,22 @@
     for (let i = 0; i < labels.length; i++) {
       const segs = await segments(labels[i]);
       if (!segs.length) continue;
-      let target = segs.find(s => s.gen === normGen(genTarget));
+      const exact = segs.filter(s => s.gen === normGen(genTarget));
       let precision = a.metros != null ? 'cuadra (por metros)' : 'cuadra';
-      if (!target) {
+      let group;
+      if (exact.length) group = pickCluster(segs, exact, tk, hint);
+      else {
         // Cuadra más cercana por número (ej. 49B # 21 cuando el eje dice 49B # 20)
-        const cands = segs.filter(s => s.key && s.key.sur === tk.sur)
-          .map(s => ({ s, d: Math.abs(s.key.v - tk.v) + (s.key.v > tk.v ? 0.01 : 0) }))
-          .sort((x, y) => x.d - y.d);
-        if (!cands.length || cands[0].d > 2.5) continue;
-        target = cands[0].s;
+        const cands = segs.filter(s => s.key && s.key.sur === tk.sur && Math.abs(s.key.v - tk.v) <= 2.5);
+        if (!cands.length) continue;
+        const g = pickCluster(segs, cands, tk, hint);
+        const bestKey = g.map(s => s.key.v).sort((x, y) => Math.abs(x - tk.v) - Math.abs(y - tk.v))[0];
+        group = g.filter(s => s.key.v === bestKey);
         precision = 'cerca (cuadra vecina)';
       }
       if (i > 0) precision = 'cerca (sin la letra o el Sur)';
-      const r = placeOnBlock(segs, target, target.gen === normGen(genTarget) ? a.metros : null);
+      const target = group[0];
+      const r = placeOnBlock(segs, group, exact.length ? a.metros : null);
       return {
         lat: r.pt[1], lng: r.pt[0], precision, fuente: 'Alcaldía',
         comuna: COMUNAS[target.comuna] || null,
@@ -226,12 +267,12 @@
   }
 
   const cache = {};
-  async function geocode(a, rawText) {
+  async function geocode(a, rawText, hint) {
     const key = a ? a.nice + '|' + (a.ciudad || '') : rawText;
     if (cache[key]) return cache[key];
     let r = null;
     const enMedellin = !a || !a.ciudad || a.ciudad === 'medellin';
-    if (a && enMedellin) { try { r = await geocodeMedellin(a); } catch (e) { r = null; } }
+    if (a && enMedellin) { try { r = await geocodeMedellin(a, hint); } catch (e) { r = null; } }
     if (!r) r = await geocodeOSM(a, rawText || (a && a.texto));
     if (!r) r = { precision: 'no encontrada' };
     cache[key] = r;
@@ -247,7 +288,7 @@
     catch (e) { return points.map(() => null); }
   }
 
-  const Geocoder = { geocode, geocodeMedellin, elevations, dist, genKey, normGen, placeOnBlock, COMUNAS, _mock: null };
+  const Geocoder = { geocode, geocodeMedellin, elevations, dist, genKey, normGen, placeOnBlock, pickCluster, COMUNAS, _mock: null };
   if (typeof module !== 'undefined' && module.exports) module.exports = Geocoder;
   else root.Geocoder = Geocoder;
 })(typeof window !== 'undefined' ? window : globalThis);

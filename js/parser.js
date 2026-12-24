@@ -31,7 +31,7 @@
 
   function clean(s) {
     return (s || '')
-      .replace(/[–—]/g, '-')
+      .replace(/[–—_]/g, '-')
       .replace(/\s+/g, ' ')
       .trim();
   }
@@ -58,8 +58,10 @@
     // Separador: #, No, N°, Nro, y lo que el OCR confunde con # (+, +t, H, un 4 suelto)
     let gen = null, metros = null;
     let genSur = false;
-    let g = rest.match(/^\s*[°º.]?\s*(?:#|n[°º]|nro\.?|no\.?|n\.|\+t?|h(?=\s*\d))?\s*(\d{1,3})\s?([a-z]{0,3})\b\s*(?:-|\s)\s*(\d{1,3})\b/i)
-         || rest.match(/^\s*[°º.]?\s*(?:#|n[°º]|nro\.?|no\.?|n\.|\+t?|h(?=\s*\d))?\s*(\d{1,3})\s?([a-z]{0,3})\b/i);
+    const SEP = '^\\s*[°º.]?\\s*(?:#|n[°º]|nro\\.?|no\\.?|n\\.|\\+t?|4t\\b|h(?=\\s*\\d))?\\s*';
+    let g = rest.match(new RegExp(SEP + '(\\d{1,3})\\s?([a-z]{0,3})\\s*-\\s*(\\d{1,3})\\b', 'i'))   // 45-20, 37d-24
+         || rest.match(new RegExp(SEP + '(\\d{1,3})([a-z]{1,3})(\\d{1,3})\\b', 'i'))                // 36a34 pegado
+         || rest.match(new RegExp(SEP + '(\\d{1,3})\\s?([a-z]{0,3})\\b', 'i'));                    // solo la cuadra
     if (g) {
       let gnum = g[1];
       let glet = (g[2] || '').toUpperCase();
@@ -88,7 +90,8 @@
     const label = tipo + ' ' + numero + (sur ? ' SUR' : '');
     const nice = label + (gen ? ' # ' + gen + (genSur ? ' SUR' : '') + (metros ? '-' + metros : '') : '');
     // Lo que hay antes (ej. "SAN DIEGO") sirve de referencia
-    const ref = clean(s.slice(0, m.index).replace(/^[^a-záéíóúñ]+/i, '').replace(/^(\S{1,2}\s+)+(?=\S{3})/, ''));
+    let ref = clean(s.slice(0, m.index).replace(/^[^a-záéíóúñ]+/i, '').replace(/^(\S{1,2}\s+)+(?=\S{3})/, ''));
+    if (!/[a-záéíóúñ]{3}/i.test(ref)) ref = '';
     return { tipo, numero, gen, metros: metros ? parseInt(metros, 10) : null, sur, genSur, label, nice, ref, texto: s };
   }
 
@@ -113,7 +116,7 @@
     const joined = [];
     for (const l of lines) {
       const prev = joined[joined.length - 1];
-      if (prev && /[-|]\s*\|?$/.test(prev) && /^(medell|envigado|itag|sabaneta|bello)/i.test(l)) {
+      if (prev && /[-|]\s*\|?$/.test(prev) && /^(ant[-\s]?)?(medell|envigado|itag|sabaneta|bello|la estrella|caldas|copacabana)/i.test(l)) {
         joined[joined.length - 1] = prev.replace(/[\s|]+$/, ' ') + l;
       } else joined.push(l);
     }
@@ -139,6 +142,7 @@
       if (!cur) continue;
       if (/efectivo/i.test(l)) { cur.pago = 'Efectivo'; cur.efectivo = parseMoney(l); continue; }
       if (/pago en l/i.test(l)) { cur.pago = 'En línea'; continue; }
+      if (/dat[aá]fono|terminal/i.test(l)) { cur.pago = 'Datáfono'; continue; }
       if (/ganancia/i.test(l)) { cur.extra = parseMoney(l); continue; }
       const dm = l.match(/domicilio\s*-\s*(.+)$/i);
       if (dm) { cur.comercio = dm[1].trim(); continue; }

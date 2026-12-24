@@ -11,8 +11,9 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .btn.icon { padding: 9px 11px; }
 .btn.block { width: 100%; margin: 6px 0; justify-content: flex-start; }
 .btn.sm { padding: 7px 9px; font-size: 13.5px; }
-#map { flex: 1 1 55%; min-height: 240px; }
-.fab { position: absolute; right: 12px; top: 64px; z-index: 900; border: 0; border-radius: 50%; width: 46px; height: 46px; font-size: 22px; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+#mapwrap { flex: 1 1 55%; min-height: 240px; position: relative; display: flex; }
+#map { flex: 1; }
+.fab { position: absolute; right: 12px; top: 12px; z-index: 900; border: 0; border-radius: 50%; width: 46px; height: 46px; font-size: 22px; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
 #sheet { flex: 0 0 45%; background: #fff; border-radius: 14px 14px 0 0; box-shadow: 0 -3px 12px rgba(0,0,0,.12); overflow-y: auto; z-index: 800; padding-bottom: env(safe-area-inset-bottom); transition: flex-basis .2s; }
 #sheet.big { flex-basis: 78%; }
 #sheet.small { flex-basis: 18%; }
@@ -26,8 +27,9 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .card .pay { font-size: 13px; color: #4a6563; text-align: right; }
 .card .shop { font-size: 13px; color: #4a6563; margin-top: 2px; }
 .stop { display: flex; gap: 8px; align-items: flex-start; margin-top: 7px; font-size: 14.5px; }
-.pin { flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; background: var(--c); }
-.pin.e { background: #fff; color: var(--c); border: 2.5px solid var(--c); }
+.pin { flex: 0 0 auto; width: 16px; height: 16px; margin-top: 2px; }
+.pin.r { border-radius: 4px; background: var(--c); }
+.pin.e { border-radius: 50%; background: #fff; border: 3.5px solid var(--c); }
 .zona { font-weight: 700; }
 .addr { color: #2d4b49; }
 .prec { font-size: 11.5px; padding: 1px 6px; border-radius: 8px; background: #e6efee; color: #3d5a58; margin-left: 4px; white-space: nowrap; }
@@ -43,8 +45,19 @@ dialog h3 { margin: 0 0 8px; }
 dialog label { display: block; font-size: 14px; margin: 8px 0; }
 dialog input, dialog textarea { width: 100%; font-size: 16px; padding: 9px; border: 1px solid #c9d6d5; border-radius: 9px; margin-top: 3px; }
 .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
-.mk { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 12px; border: 2px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.4); }
-.mk.e { background: #fff !important; border: 3px solid; }
+.mk { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 15px; box-shadow: 0 1px 5px rgba(0,0,0,.45); }
+.mk.r { border-radius: 7px; border: 2px solid #fff; }
+.mk.e { border-radius: 50%; background: #fff; border: 4px solid; }
+.mk.dim { opacity: .3; transform: scale(.8); }
+.legend { position: absolute; left: 8px; bottom: 8px; z-index: 900; background: rgba(255,255,255,.95); border-radius: 10px; padding: 5px 9px; font-size: 12.5px; display: flex; align-items: center; gap: 5px; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.lg { display: inline-block; width: 13px; height: 13px; }
+.lg.r { background: #555; border-radius: 3px; }
+.lg.e { background: #fff; border: 3px solid #555; border-radius: 50%; margin-left: 6px; }
+.lgline { display: inline-block; width: 18px; height: 3px; background: #555; margin-left: 6px; }
+.num { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; border-radius: 6px; color: #fff; font-size: 15px; margin-right: 4px; }
+.statusrow { display: flex; align-items: flex-start; gap: 6px; padding-right: 10px; }
+.statusrow .status { flex: 1; }
+.statusrow .btn { flex: 0 0 auto; margin-top: 2px; }
 .me { width: 18px; height: 18px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 2px rgba(26,115,232,.35); }
 .progress { height: 4px; background: #e6efee; margin: 0 14px 6px; border-radius: 2px; overflow: hidden; }
 .progress > div { height: 100%; width: 0; background: #0b7a75; transition: width .2s; }

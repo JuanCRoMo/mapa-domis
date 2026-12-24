@@ -1,5 +1,5 @@
 // Mapa Domis: guarda la app para abrir rápido y recibe capturas compartidas.
-const VERSION = 'domis-v1';
+const VERSION = 'domis-v2';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/parser.js', 'js/geocoder.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -16,10 +16,11 @@ self.addEventListener('fetch', e => {
     e.respondWith((async () => {
       const form = await e.request.formData();
       const inbox = await caches.open('share-inbox');
-      const file = form.get('image');
+      const files = form.getAll('image').filter(f => f && f.size);
       const text = [form.get('title'), form.get('text'), form.get('url')].filter(Boolean).join('\n');
-      if (file && file.size) await inbox.put('shared-image', new Response(file));
-      else if (text) await inbox.put('shared-text', new Response(text));
+      const stamp = Date.now();
+      for (let i = 0; i < files.length; i++) await inbox.put('shared-image-' + stamp + '-' + i, new Response(files[i]));
+      if (!files.length && text) await inbox.put('shared-text-' + stamp, new Response(text));
       return Response.redirect('./?shared=1', 303);
     })());
     return;

@@ -16,20 +16,26 @@
     <div class="brand">Mapa Domis</div>
     <div class="actions">
       <label class="btn primary" title="Cargar captura">
-        📷 Captura
-        <input id="file" type="file" accept="image/*" hidden>
+        📷 Capturas
+        <input id="file" type="file" accept="image/*" multiple hidden>
       </label>
       <button id="paste" class="btn">📋 Pegar</button>
       <button id="more" class="btn icon" title="Más">⋯</button>
     </div>
   </header>
 
-  <div id="map"></div>
-  <button id="locate" class="fab" title="Centrar en mí">📍</button>
+  <div id="mapwrap">
+    <div id="map"></div>
+    <div class="legend"><span class="lg r"></span> Recoger <span class="lg e"></span> Entregar <span class="lgline"></span> mismo pedido</div>
+    <button id="locate" class="fab" title="Centrar en mí">📍</button>
+  </div>
 
   <section id="sheet">
     <div class="handle" id="handle"></div>
-    <div id="status" class="status">Comparte una captura de los pedidos de Mensajeros Urbanos, o toca 📷 Captura.</div>
+    <div class="statusrow">
+      <div id="status" class="status">Comparte capturas de los pedidos de Mensajeros Urbanos, o toca 📷 Capturas (puedes elegir varias).</div>
+      <button id="clearTop" class="btn sm" title="Empezar lista nueva">🗑️ Nueva lista</button>
+    </div>
     <div id="list"></div>
   </section>
 
