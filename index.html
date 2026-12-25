@@ -33,7 +33,7 @@
   <section id="sheet">
     <div class="handle" id="handle"></div>
     <div class="statusrow">
-      <div id="status" class="status">Comparte capturas de los pedidos de Mensajeros Urbanos, o toca 📷 Capturas (puedes elegir varias).</div>
+      <div id="status" class="status">Comparte capturas de los pedidos de Mensajeros Urbanos, o toca 📷 Capturas (puedes elegir varias). Cada tanda nueva reemplaza la lista.</div>
       <button id="clearTop" class="btn sm" title="Empezar lista nueva">🗑️ Nueva lista</button>
     </div>
     <div id="list"></div>
@@ -42,6 +42,7 @@
   <dialog id="menu">
     <form method="dialog">
       <h3>Opciones</h3>
+      <button type="button" id="aiBtn" class="btn block">🤖 Leer con IA</button>
       <button type="button" id="addManual" class="btn block">➕ Agregar pedido a mano</button>
       <button type="button" id="clear" class="btn block">🗑️ Borrar pedidos de la lista</button>
       <button type="button" id="showText" class="btn block">🔎 Ver el texto leído de la última captura</button>
@@ -59,6 +60,25 @@
       <div class="row">
         <button value="cancel" class="btn">Cancelar</button>
         <button value="ok" class="btn primary">Ubicar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="ai">
+    <form method="dialog" id="aiForm">
+      <h3>Leer capturas con IA (opcional)</h3>
+      <p class="small">Lee mejor las direcciones que el lector normal. Necesita una clave de API tuya. La clave se guarda solo en este celular, nunca en la página.</p>
+      <label>Servicio
+        <select name="provider" style="width:100%;font-size:16px;padding:9px;border-radius:9px;margin-top:3px">
+          <option value="gemini">Gemini 2.5 Flash-Lite (Google)</option>
+          <option value="claude">Claude Haiku 5.5 (Anthropic)</option>
+        </select>
+      </label>
+      <label>Clave de API<input name="key" type="password" autocomplete="off" placeholder="Pega aquí tu clave"></label>
+      <div class="row">
+        <button value="off" class="btn">Apagar IA</button>
+        <button value="cancel" class="btn">Cancelar</button>
+        <button value="ok" class="btn primary">Guardar</button>
       </div>
     </form>
   </dialog>

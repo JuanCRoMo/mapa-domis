@@ -7,7 +7,6 @@
   const CASA = [-75.5965, 6.2525]; // La América, por si no hay GPS (lng, lat)
   const ROAD_FACTOR = 1.35; // calle real vs línea recta, aproximado
   const HILL_M = 40; // metros de subida para avisar "loma"
-  const MAX_AGE_MIN = 20; // pedidos más viejos se borran al cargar capturas nuevas
 
   let orders = load('domis.orders') || [];
   let lastText = localStorage.getItem('domis.lastText') || '';
@@ -221,20 +220,10 @@
 
   const keyOf = o => [o.recogida && o.recogida.nice, o.entrega && o.entrega.nice, Math.round(o.tarifa || 0)].join('|');
 
-  // Junta pedidos nuevos con los que ya hay, sin repetir. Quita los muy viejos.
-  function addOrders(newOrders) {
-    const now = Date.now();
-    orders = orders.filter(o => !o.t || now - o.t < MAX_AGE_MIN * 60000);
-    let added = 0;
-    newOrders.forEach(o => {
-      const k = keyOf(o);
-      const prev = orders.find(x => keyOf(x) === k);
-      if (prev) { prev.t = now; return; }
-      o.t = now;
-      orders.push(o);
-      added++;
-    });
-    return added;
+  // Quita pedidos repetidos (la misma captura dos veces, o capturas que se montan)
+  function dedupe(list) {
+    const seen = new Set();
+    return list.filter(o => { const k = keyOf(o); if (seen.has(k)) return false; seen.add(k); return true; });
   }
 
   // ---------- leer capturas (OCR en el celular) ----------
@@ -262,25 +251,101 @@
     return c;
   }
 
-  // Procesa la cola: varias capturas una tras otra
+  // ---------- lectura con IA (opcional, con la clave del usuario guardada solo en este celular) ----------
+  const AI_PROMPT = 'Esta es una captura de la app de domicilios Mensajeros Urbanos (Medellín, Colombia). ' +
+    'Cada tarjeta es un pedido: la PRIMERA dirección es la RECOGIDA y la SEGUNDA es la ENTREGA. ' +
+    'Devuelve SOLO un JSON: una lista con un objeto por tarjeta, en el orden de la pantalla, con estas claves: ' +
+    '"recogida" y "entrega" (la dirección tal como aparece, sin el municipio del final), "municipio_recogida" y "municipio_entrega" ' +
+    '(ej. medellin, envigado; null si no aparece), "tarifa" (número, el valor a la derecha de la primera dirección), ' +
+    '"pago" ("Efectivo", "En línea", "Datáfono" u otro texto), "efectivo" (número o null), "extra" (número de Ganancia Extra o null), ' +
+    '"comercio" (texto después de "Domicilio - " o null). Los montos usan punto de miles y coma decimal: "$ 8.671,81" es 8671.81. ' +
+    'Si una tarjeta está cortada y no se ve la entrega, pon "entrega": null. No inventes datos.';
+
+  function aiConfig() { return load('domis.ai') || null; }
+
+  async function imageToBase64(blob) {
+    const bmp = await createImageBitmap(blob);
+    const scale = Math.min(1, 900 / bmp.width);
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+  }
+
+  function jsonFrom(text) {
+    const m = String(text || '').match(/\[[\s\S]*\]/);
+    return m ? JSON.parse(m[0]) : [];
+  }
+
+  async function readWithAI(blob, cfg) {
+    const b64 = await imageToBase64(blob);
+    let text;
+    if (cfg.provider === 'claude') {
+      const r = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': cfg.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+        body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 1500, messages: [{ role: 'user', content: [
+          { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } }, { type: 'text', text: AI_PROMPT }] }] }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error((j.error && j.error.message) || ('Claude ' + r.status));
+      text = (j.content || []).map(c => c.text || '').join('');
+    } else {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key },
+        body: JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: 'image/jpeg', data: b64 } }, { text: AI_PROMPT }] }],
+          generationConfig: { responseMimeType: 'application/json', temperature: 0 } }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error((j.error && j.error.message) || ('Gemini ' + r.status));
+      text = (((j.candidates || [])[0] || {}).content || { parts: [] }).parts.map(p => p.text || '').join('');
+    }
+    const items = jsonFrom(text);
+    const mk = (addr, city) => {
+      if (!addr) return null;
+      const line = addr + (city ? ' - ' + city : '');
+      const a = Parser.parseAddress(line) || { nice: addr, texto: line, ref: '' };
+      a.ciudad = city ? String(city).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^ant[_\s-]*/, '') : null;
+      return a;
+    };
+    const num = v => (v == null || v === '' ? null : (typeof v === 'number' ? v : parseFloat(String(v).replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.'))));
+    return { text: JSON.stringify(items, null, 1), orders: items.map((it, i) => ({
+      id: Date.now().toString(36) + '-ai' + i,
+      recogida: mk(it.recogida, it.municipio_recogida), entrega: mk(it.entrega, it.municipio_entrega), otras: [],
+      tarifa: num(it.tarifa), pago: it.pago || null, efectivo: num(it.efectivo), extra: num(it.extra), comercio: it.comercio || null,
+    })).filter(o => o.recogida || o.entrega) };
+  }
+
+  // Procesa la cola: todas las capturas de una tanda forman la lista nueva (reemplaza la anterior)
   async function runQueue() {
     if (busy) return;
     busy = true;
-    let done = 0, added = 0, failed = 0;
-    const texts = [];
+    let done = 0, failed = 0, viaAI = 0;
+    const texts = [], found = [];
+    const cfg = aiConfig();
+    let aiError = null;
     while (queue.length) {
       const job = queue.shift();
       done++;
+      const tot = done + queue.length;
       try {
+        if (job.blob && cfg && cfg.key && !aiError) {
+          setStatus(tot > 1 ? 'Leyendo con IA la captura ' + done + ' de ' + tot + '…' : 'Leyendo la captura con IA…', false, (done - 1) / tot);
+          try {
+            const r = await readWithAI(job.blob, cfg);
+            texts.push(r.text); found.push(...r.orders); viaAI++;
+            continue;
+          } catch (e) { aiError = e.message || String(e); }
+        }
         let text = job.text;
         if (job.blob) {
-          const tot = done + queue.length;
           setStatus(tot > 1 ? 'Leyendo captura ' + done + ' de ' + tot + '…' : 'Leyendo la captura…', false, (done - 1) / tot);
           const [w, canvas] = await Promise.all([getWorker(), prepImage(job.blob)]);
           text = (await w.recognize(canvas)).data.text;
         }
         texts.push(text);
-        added += addOrders(Parser.parseOrders(text));
+        found.push(...Parser.parseOrders(text));
       } catch (e) {
         failed++;
       }
@@ -288,15 +353,17 @@
     busy = false;
     lastText = texts.join('\n\n-----\n\n');
     localStorage.setItem('domis.lastText', lastText);
-    save();
-    if (!added && !orders.length) {
-      setStatus('No encontré direcciones en ' + (done === 1 ? 'la captura' : 'las capturas') + (failed ? ' (no pude leer ' + failed + ')' : '') + '. Toca ⋯ → "Ver el texto leído", o agrega el pedido a mano.', true);
-      return;
-    }
+    orders = dedupe(found);
     selected = null;
+    save();
     drawMap(false);
     renderList();
-    setStatus((done > 1 ? 'Leí ' + done + ' capturas: ' : '') + added + ' pedidos nuevos.' + (failed ? ' No pude leer ' + failed + '.' : ''));
+    const aiMsg = aiError ? ' La IA falló (' + aiError + ') y usé el lector normal.' : '';
+    if (!orders.length) {
+      setStatus('No encontré pedidos en ' + (done === 1 ? 'esta captura' : 'estas capturas') + (failed ? ' (no pude leer ' + failed + ')' : '') + '.' + aiMsg + ' Toca ⋯ → "Ver el texto leído", o agrega el pedido a mano.', true);
+      return;
+    }
+    setStatus('Leí ' + orders.length + ' pedidos' + (done > 1 ? ' de ' + done + ' capturas' : '') + (viaAI ? ' con IA' : '') + '.' + (failed ? ' No pude leer ' + failed + '.' : '') + aiMsg);
     geocodeAll();
   }
 
@@ -358,6 +425,28 @@
     save(); renderList(); geocodeAll();
   });
 
+  // ---------- ajustes de IA ----------
+  $('#aiBtn').addEventListener('click', () => {
+    $('#menu').close();
+    const cfg = aiConfig() || {};
+    const f = $('#aiForm');
+    f.provider.value = cfg.provider || 'gemini';
+    f.key.value = cfg.key || '';
+    $('#ai').showModal();
+  });
+  $('#ai').addEventListener('close', () => {
+    const v = $('#ai').returnValue;
+    const f = $('#aiForm');
+    if (v === 'off') { localStorage.removeItem('domis.ai'); setStatus('Lectura con IA apagada. Uso el lector normal.'); }
+    else if (v === 'ok' && f.key.value.trim()) {
+      localStorage.setItem('domis.ai', JSON.stringify({ provider: f.provider.value, key: f.key.value.trim() }));
+      setStatus('Listo: las próximas capturas se leen con ' + (f.provider.value === 'claude' ? 'Claude Haiku' : 'Gemini') + '. La clave queda solo en este celular.');
+    }
+    updateAiLabel();
+  });
+  function updateAiLabel() { const c = aiConfig(); $('#aiBtn').textContent = '🤖 Leer con IA: ' + (c && c.key ? (c.provider === 'claude' ? 'Claude Haiku' : 'Gemini') : 'apagado'); }
+  updateAiLabel();
+
   // ---------- lo que llega compartido o por enlace ----------
   async function checkShared() {
     const params = new URLSearchParams(location.search);
@@ -380,12 +469,9 @@
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
-  // Pedidos guardados de antes: quitar los viejos
-  orders = orders.filter(o => o.t && Date.now() - o.t < MAX_AGE_MIN * 60000);
-  save();
   drawMap(true);
   renderList();
-  if (orders.length) setStatus(orders.length + ' pedidos de los últimos ' + MAX_AGE_MIN + ' minutos. Carga más capturas para sumarlas.');
+  if (orders.length) setStatus(orders.length + ' pedidos de tu última captura. Al cargar capturas nuevas, la lista se reemplaza.');
   startGPS();
   checkShared();
 })();
