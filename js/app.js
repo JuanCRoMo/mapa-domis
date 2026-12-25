@@ -223,7 +223,15 @@
   // Quita pedidos repetidos (la misma captura dos veces, o capturas que se montan)
   function dedupe(list) {
     const seen = new Set();
-    return list.filter(o => { const k = keyOf(o); if (seen.has(k)) return false; seen.add(k); return true; });
+    const full = list.filter(o => o.recogida && o.entrega);
+    const half = o => (o.recogida && o.recogida.nice) + '|' + Math.round(o.tarifa || 0);
+    return list.filter(o => {
+      const k = keyOf(o);
+      if (seen.has(k)) return false;
+      // Tarjeta cortada al final de una captura que sale completa en otra
+      if (!o.entrega && full.some(f => f !== o && half(f) === half(o))) return false;
+      seen.add(k); return true;
+    });
   }
 
   // ---------- leer capturas (OCR en el celular) ----------

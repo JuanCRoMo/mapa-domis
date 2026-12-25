@@ -32,6 +32,7 @@
   function clean(s) {
     return (s || '')
       .replace(/[–—_]/g, '-')
+      .replace(/\b(CLL?|CRA?|KRA?|Cll?|Cra?|Kra?)\s?[I|](?=[A-Ha-h]{0,2}\s)/g, '$1 1') // CLIB -> CL 1B
       .replace(/\s+/g, ' ')
       .trim();
   }
@@ -58,9 +59,11 @@
     // Separador: #, No, N°, Nro, y lo que el OCR confunde con # (+, +t, H, un 4 suelto)
     let gen = null, metros = null;
     let genSur = false;
-    const SEP = '^\\s*[°º.]?\\s*(?:#|n[°º]|nro\\.?|no\\.?|n\\.|\\+t?|4t\\b|h(?=\\s*\\d))?\\s*';
+    const SEP = '^\\s*[°º.]?\\s*(?:#|n[°º*]|nro\\.?|no\\.?|n\\.|[+€*]{1,2}4?t?|4t\\b|h(?=\\s*\\d))?\\s*';
+    const hasSep = /^\s*[°º.]?\s*(#|n[°º*]|nro|no\b|n\.|[+€*]|4t\b|h\s*\d)/i.test(rest);
     let g = rest.match(new RegExp(SEP + '(\\d{1,3})\\s?([a-z]{0,3})\\s*-\\s*(\\d{1,3})\\b', 'i'))   // 45-20, 37d-24
          || rest.match(new RegExp(SEP + '(\\d{1,3})([a-z]{1,3})(\\d{1,3})\\b', 'i'))                // 36a34 pegado
+         || rest.match(new RegExp(SEP + '(\\d{1,3})\\s?([a-z]{1,3})\\s+(\\d{1,3})\\b', 'i'))        // 104 dd 36
          || rest.match(new RegExp(SEP + '(\\d{1,3})\\s?([a-z]{0,3})\\b', 'i'));                    // solo la cuadra
     if (g) {
       let gnum = g[1];
@@ -72,7 +75,8 @@
       } else {
         metros = g[3] || null;
         // "#21" pegado y leído como "421"
-        if (!/^\s*(#|\+|n|h)/i.test(rest) && gnum.length === 3 && gnum[0] === '4' && parseInt(gnum, 10) > 160) gnum = gnum.slice(1);
+        // Sin separador, el "#" casi siempre se leyó como "4": "41" es "#1", "421" es "#21"
+        if (!hasSep && gnum.length >= 2 && gnum[0] === '4') gnum = gnum.slice(1);
       }
       if (glet === 'SUR' || glet === 'S') { genSur = true; glet = ''; }
       else if (/^\s*\d{1,3}\s?[a-z]{0,2}\s+sur\b/i.test(rest)) genSur = true;
