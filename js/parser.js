@@ -32,6 +32,7 @@
   function clean(s) {
     return (s || '')
       .replace(/[–—_]/g, '-')
+      .replace(/(\d)€(?=[\s-]|$)/g, '$1C') // 89€ -> 89C
       .replace(/\b(CLL?|CRA?|KRA?|Cll?|Cra?|Kra?)\s?[I|](?=[A-Ha-h]{0,2}\s)/g, '$1 1') // CLIB -> CL 1B
       .replace(/\s+/g, ' ')
       .trim();
@@ -59,12 +60,16 @@
     // Separador: #, No, N°, Nro, y lo que el OCR confunde con # (+, +t, H, un 4 suelto)
     let gen = null, metros = null;
     let genSur = false;
-    const SEP = '^\\s*[°º.]?\\s*(?:#|n[°º*]|nro\\.?|no\\.?|n\\.|[+€*]{1,2}4?t?|4t\\b|h(?=\\s*\\d))?\\s*';
-    const hasSep = /^\s*[°º.]?\s*(#|n[°º*]|nro|no\b|n\.|[+€*]|4t\b|h\s*\d)/i.test(rest);
-    let g = rest.match(new RegExp(SEP + '(\\d{1,3})\\s?([a-z]{0,3})\\s*-\\s*(\\d{1,3})\\b', 'i'))   // 45-20, 37d-24
-         || rest.match(new RegExp(SEP + '(\\d{1,3})([a-z]{1,3})(\\d{1,3})\\b', 'i'))                // 36a34 pegado
-         || rest.match(new RegExp(SEP + '(\\d{1,3})\\s?([a-z]{1,3})\\s+(\\d{1,3})\\b', 'i'))        // 104 dd 36
-         || rest.match(new RegExp(SEP + '(\\d{1,3})\\s?([a-z]{0,3})\\b', 'i'));                    // solo la cuadra
+    const SEP = '^\\s*[°º.]?\\s*(?:#|n[°º*]|nro\\.?|no\\.?|n\\.|4\\+|[+€*]{1,2}4?t?|4t\\b|h(?=\\s*\\d))?\\s*';
+    const hasSep = /^\s*[°º.]?\s*(#|n[°º*]|nro|no\b|n\.|4\+|[+€*]|4t\b|h\s*\d)/i.test(rest);
+    // Primero se quita el separador (una sola vez), luego se lee la cuadra y los metros
+    const sepLen = rest.match(new RegExp(SEP, 'i'))[0].length;
+    const body = rest.slice(sepLen);
+    let g = body.match(/^(\d{1,3})\s?([a-z]{0,3})\s*-\s*(\d{1,3})\b/i)   // 45-20, 37d-24
+         || body.match(/^(\d{1,3})([a-z]{1,3})(\d{1,3})\b/i)                // 36a34 pegado
+         || body.match(/^(\d{1,3})\s?([a-z]{1,3})\s+(\d{1,3})\b/i)        // 104 dd 36
+         || body.match(/^(\d{1,3})()\s+(\d{2,3})\b/i)                     // 79 90
+         || body.match(/^(\d{1,3})\s?([a-z]{0,3})\b/i);                    // solo la cuadra
     if (g) {
       let gnum = g[1];
       let glet = (g[2] || '').toUpperCase();
@@ -147,6 +152,8 @@
       if (/efectivo/i.test(l)) { cur.pago = 'Efectivo'; cur.efectivo = parseMoney(l); continue; }
       if (/pago en l/i.test(l)) { cur.pago = 'En línea'; continue; }
       if (/dat[aá]fono|terminal/i.test(l)) { cur.pago = 'Datáfono'; continue; }
+      if (/^\W{0,3}pospago/i.test(l)) { cur.pago = 'Pospago'; continue; }
+      if (/^\W{0,3}mensajer[ií]a\s*$/i.test(l)) { cur.comercio = 'Mensajería'; continue; }
       if (/ganancia/i.test(l)) { cur.extra = parseMoney(l); continue; }
       const dm = l.match(/domicilio\s*-\s*(.+)$/i);
       if (dm) { cur.comercio = dm[1].trim(); continue; }

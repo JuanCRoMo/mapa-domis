@@ -299,14 +299,23 @@
       if (!r.ok) throw new Error((j.error && j.error.message) || ('Claude ' + r.status));
       text = (j.content || []).map(c => c.text || '').join('');
     } else {
-      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key },
-        body: JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: 'image/jpeg', data: b64 } }, { text: AI_PROMPT }] }],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0 } }),
-      });
-      const j = await r.json();
-      if (!r.ok) throw new Error((j.error && j.error.message) || ('Gemini ' + r.status));
+      // Google retira modelos viejos: prueba del más nuevo al más viejo
+      const models = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite'];
+      let j = null, lastErr = null;
+      for (const model of models) {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key },
+          body: JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: 'image/jpeg', data: b64 } }, { text: AI_PROMPT }] }],
+            generationConfig: { responseMimeType: 'application/json', temperature: 0 } }),
+        });
+        const body = await r.json();
+        if (r.ok) { j = body; break; }
+        lastErr = (body.error && body.error.message) || ('Gemini ' + r.status);
+        // Solo sigue con otro modelo si el problema es el modelo (no la clave ni el cupo)
+        if (!(r.status === 404 || /no longer available|not found|not supported|deprecated/i.test(lastErr))) break;
+      }
+      if (!j) throw new Error(lastErr);
       text = (((j.candidates || [])[0] || {}).content || { parts: [] }).parts.map(p => p.text || '').join('');
     }
     const items = jsonFrom(text);
