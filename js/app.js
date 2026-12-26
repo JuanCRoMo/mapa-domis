@@ -173,7 +173,7 @@
       if (o.geoR && o.geoR.lat) btns.push('<a class="btn sm primary" target="_blank" rel="noopener" href="' + gmaps(o.geoR) + '">🧭 Ir a recoger</a>');
       if (o.geoR && o.geoR.lat && o.geoE && o.geoE.lat) btns.push('<a class="btn sm" target="_blank" rel="noopener" href="' + gmaps(o.geoE, o.geoR) + '">Ruta completa</a>');
       else if (o.geoE && o.geoE.lat) btns.push('<a class="btn sm" target="_blank" rel="noopener" href="' + gmaps(o.geoE) + '">Ir a entregar</a>');
-      btns.push('<button class="btn sm mu" data-mu="' + o.id + '">📲 Tomar en Mensajeros</button>');
+      btns.push('<button class="btn sm mu" data-mu="' + o.id + '">📋 Copiar recogida</button>');
       btns.push('<button class="btn sm" data-edit="' + o.id + '">✎ Corregir</button>');
       btns.push('<button class="btn sm" data-del="' + o.id + '" title="Quitar">✕</button>');
       return '<div class="card' + (selected === o.id ? ' sel' : '') + '" style="--c:' + c + '" data-id="' + o.id + '">' +
@@ -207,10 +207,15 @@
     const mu = t.closest('[data-mu]');
     if (mu) {
       const o = orders.find(x => x.id === mu.getAttribute('data-mu'));
-      const r = o && o.recogida ? (o.recogida.orig || o.recogida.nice) : '';
-      const txt = [r, o && o.tarifa ? moneyExact(o.tarifa) : ''].filter(Boolean).join('  ');
-      const go = () => { setStatus('Copié "' + txt + '". En Mensajeros busca el pedido ' + (o.pos || '') + ' con esa tarifa.'); setTimeout(openMU, 400); };
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(go, go); else go();
+      const txt = o && o.recogida ? (o.recogida.orig || o.recogida.nice) : '';
+      if (!txt) return;
+      const done = ok => {
+        mu.textContent = ok ? '✓ Copiada' : '✗ No se pudo copiar';
+        setStatus(ok ? 'Copiada: ' + txt + '. Pégala en la lupa de Mensajeros.' : 'No pude copiar. La recogida es: ' + txt, !ok);
+        setTimeout(() => { mu.textContent = '📋 Copiar recogida'; }, 2500);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => done(true), () => done(false));
+      else done(false);
       return;
     }
     const edit = t.closest('[data-edit]'), del = t.closest('[data-del]');
@@ -441,13 +446,6 @@
   // Recuerda en qué captura y en qué puesto salió cada pedido, para encontrarlo en Mensajeros
   function tag(list, cap) { list.forEach((o, i) => { o.cap = cap; o.pos = i + 1; }); return list; }
 
-  // Abre la app de Mensajeros Urbanos (conductor). Si el navegador no la abre directo, va a su página de Play Store, que tiene el botón Abrir.
-  const MU_PKG = 'co.mensajerosurbanos.app.mensajero';
-  function openMU() {
-    const store = 'https://play.google.com/store/apps/details?id=' + MU_PKG;
-    location.href = 'intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=' + MU_PKG +
-      ';S.browser_fallback_url=' + encodeURIComponent(store) + ';end';
-  }
   function moneyExact(v) { return v == null ? '' : '$ ' + Number(v).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
   // Procesa la cola: todas las capturas de una tanda forman la lista nueva (reemplaza la anterior)
