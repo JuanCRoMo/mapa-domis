@@ -64,3 +64,7 @@ dialog input, dialog textarea { width: 100%; font-size: 16px; padding: 9px; bord
 
 .where { margin-top: 7px; font-size: 13.5px; color: #3d5a58; background: #f1f6f5; border-radius: 8px; padding: 5px 8px; }
 .btn.mu { background: #e3f2fd; color: #0b4a8a; font-weight: 600; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 0 12px 4px; }
+.chip { border: 1px solid #c9d6d5; background: #fff; color: #2d4b49; border-radius: 16px; padding: 5px 11px; font-size: 13.5px; }
+.chip.on { background: #0b7a75; border-color: #0b7a75; color: #fff; font-weight: 600; }

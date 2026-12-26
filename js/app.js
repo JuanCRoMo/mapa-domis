@@ -110,9 +110,42 @@
     return { toR, rToE, pay, perKm, climb };
   }
 
+  // ---------- filtro por tipo de pago ----------
+  const PAGOS = ['Efectivo', 'En línea', 'Datáfono', 'Pospago', 'Otro'];
+  let payFilter = new Set(load('domis.payFilter') || []);
+  function normPago(p) {
+    const s = String(p || '');
+    if (/efectivo/i.test(s)) return 'Efectivo';
+    if (/l[ií]nea/i.test(s)) return 'En línea';
+    if (/dat[aá]fono|terminal/i.test(s)) return 'Datáfono';
+    if (/pospago/i.test(s)) return 'Pospago';
+    return 'Otro';
+  }
+  function visible() { return payFilter.size ? orders.filter(o => payFilter.has(normPago(o.pago))) : orders.slice(); }
+  function renderFilter() {
+    const box = $('#payFilter');
+    if (!orders.length) { box.innerHTML = ''; return; }
+    const count = k => orders.filter(o => normPago(o.pago) === k).length;
+    box.innerHTML = '<span class="small">Pago:</span>' +
+      '<button class="chip' + (payFilter.size ? '' : ' on') + '" data-pay="">Todos ' + orders.length + '</button>' +
+      PAGOS.filter(k => count(k)).map(k => '<button class="chip' + (payFilter.has(k) ? ' on' : '') + '" data-pay="' + k + '">' + k + ' ' + count(k) + '</button>').join('');
+  }
+  $('#payFilter').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-pay]');
+    if (!b) return;
+    const k = b.getAttribute('data-pay');
+    if (!k) payFilter.clear();
+    else if (payFilter.has(k)) payFilter.delete(k); else payFilter.add(k);
+    localStorage.setItem('domis.payFilter', JSON.stringify([...payFilter]));
+    selected = null;
+    drawMap(true);
+    renderList();
+  });
+
   function sorted() {
-    if (!me) return orders.slice();
-    return orders.slice().sort((a, b) => (d(me, a.geoR) || 1e9) - (d(me, b.geoR) || 1e9));
+    const list = visible();
+    if (!me) return list;
+    return list.sort((a, b) => (d(me, a.geoR) || 1e9) - (d(me, b.geoR) || 1e9));
   }
 
   function gmaps(dest, way) {
@@ -123,7 +156,9 @@
 
   function renderList() {
     const list = $('#list');
+    renderFilter();
     if (!orders.length) { list.innerHTML = ''; return; }
+    if (!visible().length) { list.innerHTML = '<p class="small" style="padding:6px 14px">Ningún pedido con ese tipo de pago. Toca "Todos".</p>'; return; }
     const manyCaps = orders.some(o => o.cap > 1);
     list.innerHTML = sorted().map((o, i) => {
       const c = colorOf(o);
