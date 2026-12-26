@@ -70,11 +70,18 @@
       <p class="small">Lee mejor las direcciones que el lector normal. Necesita una clave de API tuya. La clave se guarda solo en este celular, nunca en la página.</p>
       <label>Servicio
         <select name="provider" style="width:100%;font-size:16px;padding:9px;border-radius:9px;margin-top:3px">
-          <option value="gemini">Gemini 2.5 Flash-Lite (Google)</option>
+          <option value="gemini">Gemini (Google)</option>
           <option value="claude">Claude Haiku 5.5 (Anthropic)</option>
         </select>
       </label>
       <label>Clave de API<input name="key" type="password" autocomplete="off" placeholder="Pega aquí tu clave"></label>
+      <div id="geminiModelBox">
+        <label>Modelo de Gemini
+          <select name="model" id="aiModel" style="width:100%;font-size:15px;padding:9px;border-radius:9px;margin-top:3px"></select>
+        </label>
+        <button type="button" id="aiListModels" class="btn sm">🔄 Ver los modelos de mi clave</button>
+        <p class="small" id="aiModelNote">✅ Gratis = tiene nivel gratuito en Google. 💲 De pago = solo funciona con facturación activa y cobra a tu tarjeta.</p>
+      </div>
       <div class="row">
         <button value="off" class="btn">Apagar IA</button>
         <button value="cancel" class="btn">Cancelar</button>

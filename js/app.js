@@ -284,6 +284,62 @@
 
   function aiConfig() { return load('domis.ai') || null; }
 
+  // Modelos de Gemini que leen imágenes, según la página de precios de Google (revisada el 26 dic 2026).
+  // free: true = tiene nivel gratuito. false = solo de pago.
+  const GEMINI_MODELS = {
+    'gemini-3.5-flash-lite': { free: true, note: 'rápido y liviano, recomendado' },
+    'gemini-3.1-flash-lite': { free: true, note: 'liviano' },
+    'gemini-3-flash-preview': { free: true, note: 'más preciso, en prueba' },
+    'gemini-3.6-flash': { free: true, note: 'más preciso' },
+    'gemini-3.8-flash': { free: true, note: 'más preciso' },
+    'gemini-helium': { free: true, note: '' },
+    'gemini-4-hydrogen': { free: true, note: '' },
+    'gemini-2.5-flash-lite': { free: true, note: 'viejo, puede no estar disponible' },
+    'gemini-3.1-pro-preview': { free: false, note: 'USD 2 por millón de tokens de entrada' },
+    'gemini-4-neon': { free: false, note: 'USD 3 por millón de tokens de entrada' },
+    'gemini-4-carbon': { free: false, note: 'USD 4 por millón de tokens de entrada' },
+  };
+  let listedModels = null;
+  const FREE_DEFAULTS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite'];
+  function modelInfo(id) {
+    const k = GEMINI_MODELS[id];
+    if (k) return k;
+    return { free: null, note: /pro|neon|carbon|ultra/i.test(id) ? 'probablemente de pago' : 'no sé si es gratis' };
+  }
+  function modelLabel(id) {
+    const i = modelInfo(id);
+    return (i.free === true ? '✅ Gratis · ' : i.free === false ? '💲 De pago · ' : '❓ Sin confirmar · ') + id + (i.note ? ' (' + i.note + ')' : '');
+  }
+  function fillModels(ids, selectedId) {
+    const sel = $('#aiModel');
+    const list = ids.slice().sort((a, b) => {
+      const fa = modelInfo(a).free, fb = modelInfo(b).free;
+      const rank = f => (f === true ? 0 : f === null ? 1 : 2);
+      const pref = id => (FREE_DEFAULTS.indexOf(id) < 0 ? 99 : FREE_DEFAULTS.indexOf(id));
+      return rank(fa) - rank(fb) || pref(a) - pref(b) || a.localeCompare(b);
+    });
+    sel.innerHTML = list.map(id => '<option value="' + esc(id) + '">' + esc(modelLabel(id)) + '</option>').join('');
+    sel.value = list.indexOf(selectedId) >= 0 ? selectedId : FREE_DEFAULTS[0];
+  }
+  async function listKeyModels(key) {
+    const out = [];
+    let token = '';
+    for (let page = 0; page < 5; page++) {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200' + (token ? '&pageToken=' + encodeURIComponent(token) : ''), { headers: { 'x-goog-api-key': key } });
+      const j = await r.json();
+      if (!r.ok) throw new Error((j.error && j.error.message) || ('Gemini ' + r.status));
+      (j.models || []).forEach(m => {
+        const id = String(m.name || '').replace(/^models\//, '');
+        const gen = (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0;
+        // Solo modelos de texto que entienden imágenes (sin voz, video, embeddings ni generación de imágenes)
+        if (gen && /^gemini-/.test(id) && !/(tts|audio|live|embedding|image|veo|omni|robotics|computer-use|thinking-exp)/i.test(id)) out.push(id);
+      });
+      token = j.nextPageToken;
+      if (!token) break;
+    }
+    return out;
+  }
+
   async function imageToBase64(blob) {
     const bmp = await createImageBitmap(blob);
     const scale = Math.min(1, 900 / bmp.width);
@@ -313,7 +369,7 @@
       text = (j.content || []).map(c => c.text || '').join('');
     } else {
       // Google retira modelos viejos: prueba del más nuevo al más viejo
-      const models = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite'];
+      const models = [cfg.model].concat(FREE_DEFAULTS).filter((m, i, a) => m && a.indexOf(m) === i);
       let j = null, lastErr = null;
       for (const model of models) {
         const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
@@ -472,21 +528,50 @@
     $('#menu').close();
     const cfg = aiConfig() || {};
     const f = $('#aiForm');
-    f.provider.value = cfg.provider || 'gemini';
-    f.key.value = cfg.key || '';
+    $('#aiForm [name=provider]').value = cfg.provider || 'gemini';
+    $('#aiForm [name=key]').value = cfg.key || '';
+    fillModels(cfg.models && cfg.models.length ? cfg.models : Object.keys(GEMINI_MODELS), cfg.model || FREE_DEFAULTS[0]);
+    $('#geminiModelBox').style.display = $('#aiForm [name=provider]').value === 'gemini' ? '' : 'none';
     $('#ai').showModal();
   });
   $('#ai').addEventListener('close', () => {
     const v = $('#ai').returnValue;
     const f = $('#aiForm');
     if (v === 'off') { localStorage.removeItem('domis.ai'); setStatus('Lectura con IA apagada. Uso el lector normal.'); }
-    else if (v === 'ok' && f.key.value.trim()) {
-      localStorage.setItem('domis.ai', JSON.stringify({ provider: f.provider.value, key: f.key.value.trim() }));
-      setStatus('Listo: las próximas capturas se leen con ' + (f.provider.value === 'claude' ? 'Claude Haiku' : 'Gemini') + '. La clave queda solo en este celular.');
+    else if (v === 'ok' && $('#aiForm [name=key]').value.trim()) {
+      const prev = aiConfig() || {};
+      let model = $('#aiForm [name=provider]').value === 'gemini' ? $('#aiForm [name=model]').value : null;
+      const info = model ? modelInfo(model) : null;
+      if (info && info.free !== true) {
+        const ok = window.confirm((info.free === false ? model + ' es DE PAGO' : 'No sé si ' + model + ' es gratis') +
+          '. Solo funciona si tu proyecto de Google tiene facturación activa, y cada captura se cobra a tu tarjeta. ¿Usarlo de todas formas?');
+        if (!ok) model = FREE_DEFAULTS[0];
+      }
+      localStorage.setItem('domis.ai', JSON.stringify({ provider: $('#aiForm [name=provider]').value, key: $('#aiForm [name=key]').value.trim(), model, models: listedModels || prev.models }));
+      setStatus('Listo: las próximas capturas se leen con ' + ($('#aiForm [name=provider]').value === 'claude' ? 'Claude Haiku' : model) +
+        (info && info.free === true ? ' (gratis)' : $('#aiForm [name=provider]').value === 'claude' ? ' (de pago)' : '') + '. La clave queda solo en este celular.');
     }
     updateAiLabel();
   });
-  function updateAiLabel() { const c = aiConfig(); $('#aiBtn').textContent = '🤖 Leer con IA: ' + (c && c.key ? (c.provider === 'claude' ? 'Claude Haiku' : 'Gemini') : 'apagado'); }
+  $('#aiForm [name=provider]').addEventListener('change', e => { $('#geminiModelBox').style.display = e.target.value === 'gemini' ? '' : 'none'; });
+  $('#aiListModels').addEventListener('click', async () => {
+    const f = $('#aiForm');
+    const key = $('#aiForm [name=key]').value.trim();
+    const note = $('#aiModelNote');
+    if (!key) { note.textContent = 'Primero pega tu clave.'; return; }
+    note.textContent = 'Buscando los modelos de tu clave…';
+    try {
+      const ids = await listKeyModels(key);
+      if (!ids.length) throw new Error('no llegó ningún modelo');
+      listedModels = ids;
+      fillModels(ids, $('#aiForm [name=model]').value);
+      const nFree = ids.filter(id => modelInfo(id).free === true).length;
+      note.textContent = 'Tu clave puede usar ' + ids.length + ' modelos que leen imágenes; ' + nFree + ' son gratis (✅). Los 💲 cobran y los ❓ no están en la lista de precios que revisé.';
+    } catch (e) {
+      note.textContent = 'No pude ver los modelos: ' + (e.message || e);
+    }
+  });
+  function updateAiLabel() { const c = aiConfig(); $('#aiBtn').textContent = '🤖 Leer con IA: ' + (c && c.key ? (c.provider === 'claude' ? 'Claude Haiku' : (c.model || FREE_DEFAULTS[0])) : 'apagado'); }
   updateAiLabel();
 
   // ---------- lo que llega compartido o por enlace ----------

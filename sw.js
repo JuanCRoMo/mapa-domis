@@ -1,5 +1,5 @@
 // Mapa Domis: guarda la app para abrir rápido y recibe capturas compartidas.
-const VERSION = 'domis-v6';
+const VERSION = 'domis-v7';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/parser.js', 'js/geocoder.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
