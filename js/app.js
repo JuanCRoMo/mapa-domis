@@ -173,7 +173,8 @@
       if (o.geoR && o.geoR.lat) btns.push('<a class="btn sm primary" target="_blank" rel="noopener" href="' + gmaps(o.geoR) + '">🧭 Ir a recoger</a>');
       if (o.geoR && o.geoR.lat && o.geoE && o.geoE.lat) btns.push('<a class="btn sm" target="_blank" rel="noopener" href="' + gmaps(o.geoE, o.geoR) + '">Ruta completa</a>');
       else if (o.geoE && o.geoE.lat) btns.push('<a class="btn sm" target="_blank" rel="noopener" href="' + gmaps(o.geoE) + '">Ir a entregar</a>');
-      btns.push('<button class="btn sm mu" data-mu="' + o.id + '">📋 Copiar recogida</button>');
+      if (o.recogida) btns.push('<button class="btn sm mu" data-mu="' + o.id + '" data-which="R">📋 Copiar recogida</button>');
+      if (o.entrega) btns.push('<button class="btn sm mu" data-mu="' + o.id + '" data-which="E">📋 Copiar entrega</button>');
       btns.push('<button class="btn sm" data-edit="' + o.id + '">✎ Corregir</button>');
       btns.push('<button class="btn sm" data-del="' + o.id + '" title="Quitar">✕</button>');
       return '<div class="card' + (selected === o.id ? ' sel' : '') + '" style="--c:' + c + '" data-id="' + o.id + '">' +
@@ -207,12 +208,15 @@
     const mu = t.closest('[data-mu]');
     if (mu) {
       const o = orders.find(x => x.id === mu.getAttribute('data-mu'));
-      const txt = o && o.recogida ? (o.recogida.orig || o.recogida.nice) : '';
+      const which = mu.getAttribute('data-which') === 'E' ? 'entrega' : 'recogida';
+      const a = o && o[which];
+      const txt = a ? (a.orig || a.nice) : '';
+      const label = which === 'entrega' ? '📋 Copiar entrega' : '📋 Copiar recogida';
       if (!txt) return;
       const done = ok => {
         mu.textContent = ok ? '✓ Copiada' : '✗ No se pudo copiar';
-        setStatus(ok ? 'Copiada: ' + txt + '. Pégala en la lupa de Mensajeros.' : 'No pude copiar. La recogida es: ' + txt, !ok);
-        setTimeout(() => { mu.textContent = '📋 Copiar recogida'; }, 2500);
+        setStatus(ok ? 'Copiada la ' + which + ': ' + txt + '.' : 'No pude copiar. La ' + which + ' es: ' + txt, !ok);
+        setTimeout(() => { mu.textContent = label; }, 2500);
       };
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => done(true), () => done(false));
       else done(false);
