@@ -101,7 +101,9 @@
     // Lo que hay antes (ej. "SAN DIEGO") sirve de referencia
     let ref = clean(s.slice(0, m.index).replace(/^[^a-záéíóúñ]+/i, '').replace(/^(\S{1,2}\s+)+(?=\S{3})/, ''));
     if (!/[a-záéíóúñ]{3}/i.test(ref)) ref = '';
-    return { tipo, numero, gen, metros: metros ? parseInt(metros, 10) : null, sur, genSur, label, nice, ref, texto: s };
+    // Cómo se ve en Mensajeros Urbanos (para buscarla allá): la palabra original + número limpio
+    const orig = (tipo === 'AV' ? '' : m[1].replace(/\.$/, '') + ' ') + nice.replace(/^[A-Z]{2}\s/, '');
+    return { tipo, numero, gen, metros: metros ? parseInt(metros, 10) : null, sur, genSur, label, nice, ref, texto: s, orig };
   }
 
   const MONEY_RE = /\$\s*([\d.]{1,9}(?:,\d{1,2})?)/;

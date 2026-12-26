@@ -61,3 +61,6 @@ dialog input, dialog textarea { width: 100%; font-size: 16px; padding: 9px; bord
 .me { width: 18px; height: 18px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 2px rgba(26,115,232,.35); }
 .progress { height: 4px; background: #e6efee; margin: 0 14px 6px; border-radius: 2px; overflow: hidden; }
 .progress > div { height: 100%; width: 0; background: #0b7a75; transition: width .2s; }
+
+.where { margin-top: 7px; font-size: 13.5px; color: #3d5a58; background: #f1f6f5; border-radius: 8px; padding: 5px 8px; }
+.btn.mu { background: #e3f2fd; color: #0b4a8a; font-weight: 600; }

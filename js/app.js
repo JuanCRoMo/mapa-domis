@@ -124,6 +124,7 @@
   function renderList() {
     const list = $('#list');
     if (!orders.length) { list.innerHTML = ''; return; }
+    const manyCaps = orders.some(o => o.cap > 1);
     list.innerHTML = sorted().map((o, i) => {
       const c = colorOf(o);
       const m = metricsOf(o);
@@ -137,12 +138,15 @@
       if (o.geoR && o.geoR.lat) btns.push('<a class="btn sm primary" target="_blank" rel="noopener" href="' + gmaps(o.geoR) + '">🧭 Ir a recoger</a>');
       if (o.geoR && o.geoR.lat && o.geoE && o.geoE.lat) btns.push('<a class="btn sm" target="_blank" rel="noopener" href="' + gmaps(o.geoE, o.geoR) + '">Ruta completa</a>');
       else if (o.geoE && o.geoE.lat) btns.push('<a class="btn sm" target="_blank" rel="noopener" href="' + gmaps(o.geoE) + '">Ir a entregar</a>');
+      btns.push('<button class="btn sm mu" data-mu="' + o.id + '">📲 Tomar en Mensajeros</button>');
       btns.push('<button class="btn sm" data-edit="' + o.id + '">✎ Corregir</button>');
       btns.push('<button class="btn sm" data-del="' + o.id + '" title="Quitar">✕</button>');
       return '<div class="card' + (selected === o.id ? ' sel' : '') + '" style="--c:' + c + '" data-id="' + o.id + '">' +
         '<div class="head"><div class="fee"><span class="num" style="background:' + c + '">' + (i + 1) + '</span> ' + (o.tarifa ? money(o.tarifa) : 'Pedido') + '</div><div class="pay">' + esc(pago) + '</div></div>' +
         (o.comercio ? '<div class="shop">' + esc(o.comercio) + '</div>' : '') +
         stopHtml(o, 'R', c) + stopHtml(o, 'E', c) +
+        (o.pos ? '<div class="where">En Mensajeros: ' + (manyCaps ? 'captura ' + o.cap + ', ' : '') + 'pedido ' + o.pos + ' de arriba abajo' +
+          (o.tarifa ? ' · <b>' + esc(moneyExact(o.tarifa)) + '</b>' : '') + '</div>' : '') +
         (met.length ? '<div class="metrics">' + met.join('<span>·</span>') + '</div>' : '') +
         '<div class="btns">' + btns.join('') + '</div></div>';
     }).join('') + '<p class="small" style="padding:0 14px 14px">Distancias aproximadas por calle. "Por km" cuenta desde donde estás hasta la entrega.</p>';
@@ -165,6 +169,15 @@
   $('#list').addEventListener('click', ev => {
     const t = ev.target;
     if (t.closest('a')) return;
+    const mu = t.closest('[data-mu]');
+    if (mu) {
+      const o = orders.find(x => x.id === mu.getAttribute('data-mu'));
+      const r = o && o.recogida ? (o.recogida.orig || o.recogida.nice) : '';
+      const txt = [r, o && o.tarifa ? moneyExact(o.tarifa) : ''].filter(Boolean).join('  ');
+      const go = () => { setStatus('Copié "' + txt + '". En Mensajeros busca el pedido ' + (o.pos || '') + ' con esa tarifa.'); setTimeout(openMU, 400); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(go, go); else go();
+      return;
+    }
     const edit = t.closest('[data-edit]'), del = t.closest('[data-del]');
     if (edit) return openEdit(edit.getAttribute('data-edit'));
     if (del) { orders = orders.filter(o => o.id !== del.getAttribute('data-del')); if (selected === del.getAttribute('data-del')) selected = null; save(); drawMap(false); renderList(); return; }
@@ -334,6 +347,18 @@
     })).filter(o => o.recogida || o.entrega) };
   }
 
+  // Recuerda en qué captura y en qué puesto salió cada pedido, para encontrarlo en Mensajeros
+  function tag(list, cap) { list.forEach((o, i) => { o.cap = cap; o.pos = i + 1; }); return list; }
+
+  // Abre la app de Mensajeros Urbanos (conductor). Si el navegador no la abre directo, va a su página de Play Store, que tiene el botón Abrir.
+  const MU_PKG = 'co.mensajerosurbanos.app.mensajero';
+  function openMU() {
+    const store = 'https://play.google.com/store/apps/details?id=' + MU_PKG;
+    location.href = 'intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=' + MU_PKG +
+      ';S.browser_fallback_url=' + encodeURIComponent(store) + ';end';
+  }
+  function moneyExact(v) { return v == null ? '' : '$ ' + Number(v).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
   // Procesa la cola: todas las capturas de una tanda forman la lista nueva (reemplaza la anterior)
   async function runQueue() {
     if (busy) return;
@@ -351,7 +376,7 @@
           setStatus(tot > 1 ? 'Leyendo con IA la captura ' + done + ' de ' + tot + '…' : 'Leyendo la captura con IA…', false, (done - 1) / tot);
           try {
             const r = await readWithAI(job.blob, cfg);
-            texts.push(r.text); found.push(...r.orders); viaAI++;
+            texts.push(r.text); found.push(...tag(r.orders, done)); viaAI++;
             continue;
           } catch (e) { aiError = e.message || String(e); }
         }
@@ -362,7 +387,7 @@
           text = (await w.recognize(canvas)).data.text;
         }
         texts.push(text);
-        found.push(...Parser.parseOrders(text));
+        found.push(...tag(Parser.parseOrders(text), done));
       } catch (e) {
         failed++;
       }
